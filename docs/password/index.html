@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <title>ナムコクラシック (FC) 攻略/解析 - パスワード</title>
+
+    <link rel="stylesheet" href="../asset/css/main.css">
+    <style>
+        table.player-name-char-table td {
+            text-align: center;
+        }
+        table.password-char-table td {
+            text-align: center;
+        }
+        span.altch {
+            font-style: italic;
+            color: #0B7285;
+        }
+    </style>
+</head>
+<body>
+
+<header><a href="../">ナムコクラシック (FC) 攻略/解析</a></header>
+
+<h1>パスワード</h1>
+
+<p>本作は 40 文字のパスワードを用いてゲーム状態のセーブ/ロードを行う。ゲーム内で生成される正規パスワードの場合、64 種の文字が使われるため、1 文字あたりの情報量は 6bit で、全体の情報量は 240bit となる。ただし、正規でない文字も考慮するとパスワードの情報量は 240bit よりわずかに多くなる(後述)。</p>
+
+<p>パスワードは RAM <code>$0280-$02A7</code> に置かれる (この領域は他にも複数の用途を持つ)。ゲーム状態とパスワードの相互変換は以下のルーチンで行われる (PRG バンクは 0x2000 バイト単位):</p>
+
+<table>
+<thead>
+  <tr>
+    <th scope="col">アドレス</th>
+    <th scope="col">内容</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td>PRG 28 <code>$8767</code></td>
+    <td>ゲーム状態をパスワードにセーブする。</td>
+  </tr>
+  <tr>
+    <td>PRG 28 <code>$884C</code></td>
+    <td>ゲーム状態をパスワードからロードすることを試みる。</td>
+  </tr>
+</tbody>
+</table>
+
+<p>筆者作のパスワードライブラリ <a href="https://github.com/taotao54321/namcoclassic1_password">namcoclassic1_password</a> も適宜参照されたい。</p>
+
+<h2 id="state">ゲーム状態</h2>
+
+<p>パスワードには以下の情報が記録される ("bits" は正規パスワード内での情報量):</p>
+
+<table>
+<thead>
+  <tr>
+    <th scope="col">識別子</th>
+    <th scope="col">アドレス</th>
+    <th scope="col">bits</th>
+    <th scope="col">内容</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td><code>player_name</code></td>
+    <td><code>$0200-$0205</code></td>
+    <td style="text-align: right;">36</td>
+    <td>
+      プレイヤー名 (文字コード 6 個の配列)。<br>
+      正規の文字インデックスは 0〜0x39。<br>
+      パスワード上での文字インデックスの値域は 0〜0x3F で、値が不正でもロードは成功する。
+    </td>
+  </tr>
+  <tr>
+    <td><code>golfer</code></td>
+    <td><code>$050B</code></td>
+    <td style="text-align: right;">4</td>
+    <td>
+      プレイヤーの選手ID。<br>
+      正規の値は 0〜11 で、0:なかのしま, 1:しゃぼん, 2:あかき, 3:ぽぱい, 4:すきっぱら, 5:にたら〜す, 6:これすてろる, 7:あんた〜, 8:いえ〜すまん, 9:ありゃこ, 10:くい〜ん, 11:なむこ(主人公)。<br>
+      パスワード上での値域は 0〜15 だが、値が不正だとロードは失敗する。
+    </td>
+  </tr>
+  <tr>
+    <td><code>missing_clubs</code></td>
+    <td><code>$0207-$020B</code></td>
+    <td style="text-align: right;">25</td>
+    <td>
+      プレイヤーのクラブセット内に存在しないクラブID 5 個の配列。<br>
+      正規のクラブIDは 0〜18 で、0:1W, 1:2W, 2:3W, 3:4W, 4:5W, 5:1I, 6:2I, 7:3I, 8:4I, 9:5I, 10:6I, 11:7I, 12:8I, 13:9I, 14:PW, 15:PS, 16:SW, 17:JG, 18:PT。<br>
+      パスワード上での値域は 0〜31 で、値が不正でもロードは成功する。
+    </td>
+  </tr>
+  <tr>
+    <td><code>stage</code></td>
+    <td><code>$45</code></td>
+    <td style="text-align: right;">5</td>
+    <td>
+      再開時の面インデックス。<br>
+      正規の値は 1〜30 で、30 が最終戦のマッチプレイ(ナムコクラシック)。<br>
+      パスワード上での値域は 0〜31 で、値が不正でもロードは成功する。
+    </td>
+  </tr>
+  <tr>
+    <td><code>prizes</code></td>
+    <td><code>$05CC-$05E3</code></td>
+    <td style="text-align: right;">156</td>
+    <td>
+      各選手の獲得賞金 (符号なし 13bit, 万単位、選手ID順)。<br>
+      ゲーム内では符号なし 16bit で扱われているため、値が 8192 以上の場合はセーブ時に情報が失われる (通常プレイではまず起こらないとは思われる)。
+    </td>
+  </tr>
+  <tr>
+    <td><code>key</code></td>
+    <td></td>
+    <td style="text-align: right;">8</td>
+    <td>
+      暗号鍵。<br>
+      正規パスワードにおける値は 0〜0x3F。<br>
+      パスワード上での値域は 0〜0x46 (正規でない文字を使うことで実現可能)。<br>
+      通常は 6bit 値で、上位 2bit はパスワード内に重複して格納されるため、情報量は 8bit となる。ただし、正規でない文字も含めると情報量はこれよりわずかに多くなる。
+    </td>
+  </tr>
+  <tr>
+    <td><code>checksum</code></td>
+    <td></td>
+    <td style="text-align: right;">6</td>
+    <td>
+      チェックサム。<br>
+      正規パスワードにおける値は 0〜0x3F。<br>
+      パスワード上での値域は 0〜0x46 (正規でない文字を使うことで実現可能) だが、値が不正だとロードは必ず失敗する。
+    </td>
+  </tr>
+</tbody>
+</table>
+
+<h3>プレイヤー名</h3>
+
+<p>パスワードに記録されるのは文字コードそのものではなく、プレイヤー名の文字インデックス (正規の値は 0〜0x39) である。文字インデックスと文字の対応表を以下に示す ("SP" は空白の意):</p>
+
+<table class="player-name-char-table">
+<thead>
+  <tr><th scope="col"></th><th scope="col">x0</th><th scope="col">x1</th><th scope="col">x2</th><th scope="col">x3</th><th scope="col">x4</th><th scope="col">x5</th><th scope="col">x6</th><th scope="col">x7</th><th scope="col">x8</th><th scope="col">x9</th><th scope="col">xA</th><th scope="col">xB</th><th scope="col">xC</th><th scope="col">xD</th><th scope="col">xE</th><th scope="col">xF</th></tr>
+</thead>
+<tbody>
+  <tr><th scope="row">0x</th><td>あ</td><td>い</td><td>う</td><td>え</td><td>お</td><td>か</td><td>き</td><td>く</td><td>け</td><td>こ</td><td>さ</td><td>し</td><td>す</td><td>せ</td><td>そ</td><td>た</td></tr>
+  <tr><th scope="row">1x</th><td>ち</td><td>つ</td><td>て</td><td>と</td><td>な</td><td>に</td><td>ぬ</td><td>ね</td><td>の</td><td>は</td><td>ひ</td><td>ふ</td><td>へ</td><td>ほ</td><td>ま</td><td>み</td></tr>
+  <tr><th scope="row">2x</th><td>む</td><td>め</td><td>も</td><td>や</td><td>ゆ</td><td>よ</td><td>ら</td><td>り</td><td>る</td><td>れ</td><td>ろ</td><td>わ</td><td>を</td><td>ん</td><td>っ</td><td>ゃ</td></tr>
+  <tr><th scope="row">3x</th><td>ゅ</td><td>ょ</td><td>゛</td><td>゜</td><td>〜</td><td>・</td><td>！</td><td>？</td><td>．</td><td>SP</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</tbody>
+</table>
+
+<p>文字インデックス 0x3A〜0x3F は不正だが、ロードは問題なく行える (表示はバグる)。</p>
+
+<h3>クラブセット</h3>
+
+<p>パスワードに記録されるのはクラブセットそのものではなく、「クラブセット内に存在しないクラブ 5 本」である (正規パスワードの場合、順序はクラブIDの降順)。</p>
+
+<p>クラブの総数は 19 で、クラブセットの容量は 14 なので、クラブセットが満杯ならばこれで問題ないが、クラブセットに空きがある場合はセーブ時に情報が失われる。この場合、「クラブセット内に存在しないクラブ」はIDの昇順で 5 本だけ記録され、それ以外のクラブはロード時に復活する。たとえば、クラブセットから 1W, 2W, 3W, 4W, 5W, 1I を外している場合、1W〜5W のみがパスワードに記録され、ロード時に 1I が復活する。</p>
+
+<p>不正なクラブIDを記録したパスワードも問題なくロードできる。不正なクラブIDはどのクラブとも一致しないため、「クラブセット内に存在しないクラブ」が 5 本より少なくなるが、この場合、「クラブセット内に存在するクラブ」はIDの降順で 14 本だけロードされ、それ以外のクラブは捨てられる。たとえば、不正なクラブIDのみが 5 個記録されている場合、1W〜5W を除いたクラブセットがロードされる。</p>
+
+<h3>面</h3>
+
+<p>パスワードには「再開時の面インデックス」が記録されるので、正規の値は 1〜30 となるが、値が不正でもロードは問題なく行える。値が 0 の場合は最初の面、31 の場合はバグ面となる。</p>
+
+<h2 id="password-char">パスワード文字</h2>
+
+<p>パスワードとして入力可能な文字は全部で 71 種あるが、正規パスワードに現れる文字は 64 種のみである。これらを「正規文字」、残りの 7 種 (T〜Z) を「代替文字」と呼ぶ。代替文字は基本的には対応する正規文字と同等に扱われるが、例外もある(後述)。</p>
+
+<p>パスワードバッファ <code>$0280-$02A7</code> に格納されるのは文字コードそのものではなく、パスワード文字インデックス (0〜0x46) である。文字インデックスと文字の対応表を以下に示す (代替文字は斜体で表示し、対応する正規文字を付記している):</p>
+
+<table class="password-char-table">
+<thead>
+  <tr><th scope="col"></th><th scope="col">x0</th><th scope="col">x1</th><th scope="col">x2</th><th scope="col">x3</th><th scope="col">x4</th><th scope="col">x5</th><th scope="col">x6</th><th scope="col">x7</th><th scope="col">x8</th><th scope="col">x9</th><th scope="col">xA</th><th scope="col">xB</th><th scope="col">xC</th><th scope="col">xD</th><th scope="col">xE</th><th scope="col">xF</th></tr>
+</thead>
+<tbody>
+  <tr><th scope="row">0x</th><td>あ</td><td>い</td><td>う</td><td>え</td><td>お</td><td>か</td><td>き</td><td>く</td><td>け</td><td>こ</td><td>さ</td><td>し</td><td>す</td><td>せ</td><td>そ</td><td>た</td></tr>
+  <tr><th scope="row">1x</th><td>ち</td><td>つ</td><td>て</td><td>と</td><td>な</td><td>に</td><td>ぬ</td><td>ね</td><td>の</td><td>は</td><td>ひ</td><td>ふ</td><td>へ</td><td>ほ</td><td>ま</td><td>み</td></tr>
+  <tr><th scope="row">2x</th><td>む</td><td>め</td><td>も</td><td>や</td><td>ゆ</td><td>よ</td><td>ら</td><td>り</td><td>る</td><td>れ</td><td>ろ</td><td>わ</td><td>を</td><td>A</td><td>B</td><td>C</td></tr>
+  <tr><th scope="row">3x</th><td>D</td><td>E</td><td>F</td><td>G</td><td>H</td><td>I</td><td>J</td><td>K</td><td>L</td><td>M</td><td>N</td><td>O</td><td>P</td><td>Q</td><td>R</td><td>S</td></tr>
+  <tr><th scope="row">4x</th><td><span class="altch">T</span>(あ)</td><td><span class="altch">U</span>(い)</td><td><span class="altch">V</span>(う)</td><td><span class="altch">W</span>(え)</td><td><span class="altch">X</span>(お)</td><td><span class="altch">Y</span>(か)</td><td><span class="altch">Z</span>(き)</td>
+  </tr>
+</tbody>
+</table>
+
+<p>なお、パスワード入力時に文字を空白のままにした場合、その文字は「あ」として扱われる。</p>
+
+<h2 id="save">パスワードへのセーブ処理</h2>
+
+<p>ゲーム状態を記録した長さ 40 のバイト列を「セーブデータ」と呼ぶ。セーブデータはそのままパスワード文字インデックスの配列として扱われるので、実質的にはパスワードと等価である。</p>
+
+<p>セーブデータは主に可変長のチャンクから構成される。また、セーブデータ内のバイトは一部を除いて固定鍵によるスクランブル処理が施される。まずこれらについて説明し、最後にセーブデータの構造とセーブ処理の流れを示す。なお、実装の詳細については多少見通しよく整理した形で記述している (原作との等価性は保たれている)。</p>
+
+<h3>セーブデータチャンク</h3>
+
+<p>セーブデータチャンクは、同じビット幅 <code>W</code> を持つ値 6 個をひとまとめにした長さ <code>W</code> の 6bit 値配列であり、「暗号鍵に依存したバイト単位ローテート」と「ビット転置」により構築される。</p>
+
+<p>暗号鍵 <code>key</code>, およびビット幅 <code>W</code> の値 6 個からなる配列 <code>src</code> が与えられたとき、セーブデータチャンク <code>dst</code> を構築する手順を示す。</p>
+
+<p>まず <code>src</code> をバイト単位で <code>key &amp; 3</code> 回左ローテートする。たとえば、<code>key == 3, src == [0,1,2,3,4,5]</code> ならば <code>src = [3,4,5,0,1,2]</code> とする。</p>
+
+<p>そして、<code>src</code> を 6 行 <code>W</code> 列のビット行列と見て転置した結果が <code>dst</code> となる。<code>W == 5</code> の場合の例を示す:</p>
+
+<pre class="example"><code class="example">src[0]: abcde
+src[1]: fghij
+src[2]: klmno
+src[3]: pqrst
+src[4]: uvwxy
+src[5]: zABCD
+
+      ↓
+
+dst[0]: afkpuz
+dst[1]: bglqvA
+dst[2]: chmrwB
+dst[3]: dinsxC
+dst[4]: ejotyD
+</code></pre>
+
+<h3>セーブデータのスクランブル処理</h3>
+
+<p>セーブデータが構築された後、末尾 2 バイトを除いた各バイトは固定鍵を用いたスクランブル処理が施される。これは単なる mod 64 での加算で、たとえば Rust では以下のように書ける:</p>
+<pre class="example"><code class="example">// 固定鍵。
+const S: [u8; 38] = [
+    0x11, 0x00, 0x23, 0x2A, 0x05, 0x24, 0x37, 0x2E, 0x39, 0x08, 0x0B, 0x32, 0x2D, 0x2C, 0x1F, 0x36,
+    0x21, 0x10, 0x33, 0x3A, 0x15, 0x34, 0x07, 0x3E, 0x09, 0x18, 0x1B, 0x02, 0x3D, 0x3C, 0x2F, 0x06,
+    0x31, 0x20, 0x03, 0x0A, 0x25, 0x04,
+];
+
+for i in 0..38 {
+    savedata[i] = savedata[i].wrapping_add(S[i]) &amp; 0x3F;
+}
+</code></pre>
+
+<h3>セーブデータの構造</h3>
+
+<p>各選手の獲得賞金 <code>prizes</code> について、下位 8bit のみからなる配列を <code>prizes_lo</code>, 上位 5bit のみからなる配列を <code>prizes_hi</code> とおく。</p>
+
+<p>セーブデータの構造を以下に示す。オフセット 0-37 についてはスクランブル処理が施されていることに注意 ("offset", "len" はバイト単位。チャンクの場合、"len" は元の値たちのビット幅でもある):</p>
+
+<table>
+<thead>
+  <tr>
+    <th scope="col">offset</th>
+    <th scope="col">len</th>
+    <th scope="col">内容</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td style="text-align: right;">0</td>
+    <td style="text-align: right;">6</td>
+    <td>
+      セーブデータチャンク。<br>
+      <code>player_name</code> (長さ 6 の 6bit 値配列) を変換したもの。
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">6</td>
+    <td style="text-align: right;">5</td>
+    <td>
+      セーブデータチャンク。<br>
+      <code>missing_clubs</code>, <code>stage</code> を結合した長さ 6 の 5bit 値配列を変換したもの。
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">11</td>
+    <td style="text-align: right;">8</td>
+    <td>
+      セーブデータチャンク。<br>
+      <code>prizes_lo[0..=5]</code> (長さ 6 の 8bit 値配列) を変換したもの。
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">19</td>
+    <td style="text-align: right;">8</td>
+    <td>
+      セーブデータチャンク。<br>
+      <code>prizes_lo[6..=11]</code> (長さ 6 の 8bit 値配列) を変換したもの。
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">27</td>
+    <td style="text-align: right;">5</td>
+    <td>
+      セーブデータチャンク。<br>
+      <code>prizes_hi[0..=5]</code> (長さ 6 の 5bit 値配列) を変換したもの。
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">32</td>
+    <td style="text-align: right;">5</td>
+    <td>
+      セーブデータチャンク。<br>
+      <code>prizes_hi[6..=11]</code> (長さ 6 の 5bit 値配列) を変換したもの。
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">37</td>
+    <td style="text-align: right;">1</td>
+    <td>
+      選手IDおよび暗号鍵の一部を格納した 6bit 値。<br>
+      bit0-3: 選手ID<br>
+      bit4-5: 暗号鍵の bit4-5 (ロード時には無視される)<br>
+      bit6-7: 0
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">38</td>
+    <td style="text-align: right;">1</td>
+    <td>
+      暗号鍵 (スクランブル処理なし)。
+    </td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">39</td>
+    <td style="text-align: right;">1</td>
+    <td>
+      チェックサム (スクランブル処理なし)。<br>
+      セーブデータ内の対象領域全てについてスクランブル処理を施した後、オフセット 0-38 について mod 64 で総和をとった結果が入る。
+    </td>
+  </tr>
+</tbody>
+</table>
+
+<h3>セーブ処理</h3>
+
+<p>まず乱数インデックス <code>$37</code> の下位 6bit をそのまま暗号鍵とする。そして、上記の通りにセーブデータを構築する。</p>
+
+<h2 id="load">パスワードからのロード処理</h2>
+
+<p>ロード処理は基本的にはセーブ処理の逆を行うだけである。チェックサムが一致しないか、または選手IDの値が不正である場合、ロードは失敗する。</p>
+
+<details>
+  <summary>選手IDを検査している理由の推測</summary>
+  本作はゲーム状態の検査を行うつもりがなかったと思われるが、検査を一切行わないと空パスワード (チェックサム 0) でも通ってしまう。そこで、選手ID (空パスワードの場合 12 となる) だけは検査することにしたのだと思われる。
+</details>
+
+<p>パスワードに代替文字を用いた場合、オフセット 0-37 については対応する正規文字と同等に扱われる (スクランブル解除処理において mod 64 の減算が行われるため)。オフセット 38 (暗号鍵) については代替文字インデックスがそのまま使われる。オフセット 39 (チェックサム) に代替文字を用いるとロードは必ず失敗する (保持するチェックサムが 0x40 以上になるため)。</p>
+
+<p>なお、トーナメントモードではキャディが変わることがあるが、この情報はパスワードには直接記録されていない。キャディはラウンド開始時の「12 人目の選手」の獲得賞金によって変わる。「12 人目の選手」は、プレイヤーの選手が主人公ならば主人公自身、さもなくばラウンド開始時点で打数が最下位の選手(ランダム)である。獲得賞金とキャディの対応を以下に示す:</p>
+
+<table>
+<thead>
+  <tr>
+    <th scope="col">獲得賞金 (万)</th>
+    <th scope="col">キャディID</th>
+    <th scope="col">画像</th>
+  </tr>
+</thead>
+<tbody>
+  <tr>
+    <td style="text-align: right;">0〜499</td>
+    <td style="text-align: center;">0</td>
+    <td><img src="Caddy-0.webp" alt="キャディID 0"></td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">500〜999</td>
+    <td style="text-align: center;">1</td>
+    <td><img src="Caddy-1.webp" alt="キャディID 1"></td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">1000〜1999</td>
+    <td style="text-align: center;">2</td>
+    <td><img src="Caddy-2.webp" alt="キャディID 2"></td>
+  </tr>
+  <tr>
+    <td style="text-align: right;">2000〜</td>
+    <td style="text-align: center;">3</td>
+    <td><img src="Caddy-3.webp" alt="キャディID 3"></td>
+  </tr>
+</tbody>
+</table>
+
+<p>チェックサムの実装から推測されるように、あるパスワードがロード可能な場合、そのパスワードの文字を並べ替えたものも大抵はロード可能となる (チェックサム自体が変わったり、選手IDが不正になる場合はロード不可)。
+
+</body>
+</html>
